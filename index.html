@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Organizador de Páginas PDF</title>
+    
+    <!-- Tailwind CSS para el diseño moderno y responsivo -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- PDF.js para renderizar las vistas previas de cada página en Canvas -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    
+    <!-- PDF-lib para manipular, reordenar, rotar y generar el nuevo archivo PDF -->
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    
+    <!-- SortableJS para arrastrar y soltar (Drag & Drop) fluido en PC y dispositivos táctiles -->
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+    
+    <!-- FontAwesome para iconos claros y expresivos -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen flex flex-col">
+
+    <!-- Barra de Navegación Superior -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-sm">
+                    <i class="fa-solid fa-file-pdf text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">Organizador PDF</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">Reordena, rota y descarga tus documentos 100% privado</p>
+                </div>
+            </div>
+
+            <!-- Controles principales (visibles cuando hay un PDF cargado) -->
+            <div id="header-actions" class="hidden flex items-center space-x-2 sm:space-x-3">
+                <button id="btn-reset" class="px-3 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center space-x-2" title="Cargar otro PDF">
+                    <i class="fa-solid fa-folder-open"></i>
+                    <span class="hidden md:inline">Nuevo PDF</span>
+                </button>
+                <button id="btn-download" class="px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 rounded-xl shadow-sm transition flex items-center space-x-2">
+                    <i class="fa-solid fa-download"></i>
+                    <span>Descargar PDF</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Contenedor de Notificaciones (Toast) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col space-y-2 pointer-events-none"></div>
+
+    <!-- Área Principal -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col">
+
+        <!-- Zona de Carga Inicial (Dropzone) -->
+        <div id="upload-section" class="flex-grow flex flex-col items-center justify-center my-auto">
+            <div id="drop-zone" class="w-full max-w-2xl bg-white border-2 border-dashed border-indigo-300 hover:border-indigo-500 rounded-3xl p-8 sm:p-14 text-center cursor-pointer transition-all duration-200 shadow-sm hover:shadow-md group">
+                <input type="file" id="file-input" accept="application/pdf" class="hidden">
+                
+                <div class="w-20 h-20 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center mx-auto mb-6 group-hover:scale-105 transition-transform">
+                    <i class="fa-solid fa-cloud-arrow-up text-4xl"></i>
+                </div>
+                
+                <h2 class="text-2xl font-bold text-slate-900 mb-2">Sube tu archivo PDF aquí</h2>
+                <p class="text-slate-500 mb-6 max-w-md mx-auto">
+                    Arrastra y suelta tu documento en este recuadro, o haz clic para seleccionarlo desde tu dispositivo.
+                </p>
+                
+                <span class="inline-flex items-center px-6 py-3 rounded-xl text-sm font-semibold text-white bg-indigo-600 group-hover:bg-indigo-700 transition shadow-sm">
+                    <i class="fa-solid fa-file-arrow-up mr-2"></i> Seleccionar archivo PDF
+                </span>
+
+                <div class="mt-8 pt-6 border-t border-slate-100 flex items-center justify-center space-x-6 text-xs text-slate-400">
+                    <span class="flex items-center"><i class="fa-solid fa-shield-halved text-emerald-500 mr-1.5"></i> Procesamiento local seguro</span>
+                    <span class="flex items-center"><i class="fa-solid fa-bolt text-amber-500 mr-1.5"></i> Sin límite de tamaño</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Pantalla de Carga / Procesamiento -->
+        <div id="loading-section" class="hidden flex-grow flex flex-col items-center justify-center my-auto py-12">
+            <div class="w-16 h-16 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin mb-4"></div>
+            <h3 id="loading-title" class="text-lg font-semibold text-slate-800">Procesando documento PDF...</h3>
+            <p id="loading-subtitle" class="text-sm text-slate-500 mt-1">Generando vistas previas de las páginas</p>
+        </div>
+
+        <!-- Área de Edición y Reordenamiento -->
+        <div id="editor-section" class="hidden flex-col space-y-6">
+            
+            <!-- Barra de Herramientas Secundaria -->
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-center space-x-3 overflow-hidden">
+                    <div class="bg-rose-100 text-rose-600 p-2.5 rounded-xl shrink-0">
+                        <i class="fa-solid fa-file-lines text-lg"></i>
+                    </div>
+                    <div class="truncate">
+                        <h3 id="file-name-display" class="font-semibold text-slate-900 truncate">documento.pdf</h3>
+                        <p class="text-xs text-slate-500">
+                            <span id="page-count-display" class="font-medium text-indigo-600">0</span> páginas en total • Arrastra las tarjetas para cambiar el orden
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Acciones rápidas globales -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="btn-reverse" class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center space-x-1.5" title="Invertir el orden de todas las páginas">
+                        <i class="fa-solid fa-arrow-down-up-across-line"></i>
+                        <span>Invertir orden</span>
+                    </button>
+                    <button id="btn-restore-order" class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center space-x-1.5" title="Restaurar orden original">
+                        <i class="fa-solid fa-rotate-left"></i>
+                        <span>Restaurar</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Cuadrícula de Páginas (Sortable Container) -->
+            <div id="pages-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 sm:gap-6">
+                <!-- Las tarjetas de las páginas se inyectarán dinámicamente aquí -->
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- Pie de página -->
+    <footer class="bg-white border-t border-slate-200 py-4 mt-auto">
+        <div class="max-w-7xl mx-auto px-4 text-center text-xs text-slate-400">
+            Tus archivos nunca salen de tu navegador. Todo el procesamiento se realiza localmente en tu dispositivo.
+        </div>
+    </footer>
+
+    <!-- Lógica de la Aplicación -->
+    <script>
+        // Configurar el worker de PDF.js
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        // Estado global de la aplicación
+        const state = {
+            fileName: '',
+            originalPdfBytes: null,
+            totalPages: 0,
+            sortableInstance: null
+        };
+
+        // Referencias a elementos del DOM
+        const dom = {
+            uploadSection: document.getElementById('upload-section'),
+            loadingSection: document.getElementById('loading-section'),
+            loadingTitle: document.getElementById('loading-title'),
+            loadingSubtitle: document.getElementById('loading-subtitle'),
+            editorSection: document.getElementById('editor-section'),
+            headerActions: document.getElementById('header-actions'),
+            dropZone: document.getElementById('drop-zone'),
+            fileInput: document.getElementById('file-input'),
+            pagesGrid: document.getElementById('pages-grid'),
+            fileNameDisplay: document.getElementById('file-name-display'),
+            pageCountDisplay: document.getElementById('page-count-display'),
+            btnDownload: document.getElementById('btn-download'),
+            btnReset: document.getElementById('btn-reset'),
+            btnReverse: document.getElementById('btn-reverse'),
+            btnRestoreOrder: document.getElementById('btn-restore-order'),
+            toastContainer: document.getElementById('toast-container')
+        };
+
+        /**
+         * Muestra una notificación flotante (Toast) sin usar alert()
+         */
+        function showToast(message, type = 'info') {
+            const toast = document.createElement('div');
+            const colors = {
+                info: 'bg-slate-800 text-white',
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                warning: 'bg-amber-500 text-white'
+            };
+            const icons = {
+                info: 'fa-circle-info',
+                success: 'fa-circle-check',
+                error: 'fa-circle-exclamation',
+                warning: 'fa-triangle-exclamation'
+            };
+
+            toast.className = `${colors[type]} px-4 py-3 rounded-xl shadow-lg flex items-center space-x-3 text-sm font-medium transform transition-all duration-300 translate-y-4 opacity-0 pointer-events-auto`;
+            toast.innerHTML = `
+                <i class="fa-solid ${icons[type]}"></i>
+                <span>${message}</span>
+            `;
+
+            dom.toastContainer.appendChild(toast);
+
+            // Animación de entrada
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-4', 'opacity-0');
+            });
+
+            // Eliminar después de 3.5 segundos
+            setTimeout(() => {
+                toast.classList.add('translate-y-4', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        /**
+         * Inicializa los eventos de subida de archivos (clic y drag & drop)
+         */
+        function initUploadEvents() {
+            dom.dropZone.addEventListener('click', () => dom.fileInput.click());
+
+            dom.fileInput.addEventListener('change', (e) => {
+                if (e.target.files.length > 0) {
+                    handleFileSelection(e.target.files[0]);
+                }
+            });
+
+            // Eventos de arrastrar archivo sobre la zona
+            ['dragenter', 'dragover'].forEach(eventName => {
+                dom.dropZone.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dom.dropZone.classList.add('border-indigo-600', 'bg-indigo-50/50');
+                });
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                dom.dropZone.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dom.dropZone.classList.remove('border-indigo-600', 'bg-indigo-50/50');
+                });
+            });
+
+            dom.dropZone.addEventListener('drop', (e) => {
+                const files = e.dataTransfer.files;
+                if (files.length > 0) {
+                    handleFileSelection(files[0]);
+                }
+            });
+        }
+
+        /**
+         * Valida y procesa el archivo PDF seleccionado
+         */
+        async function handleFileSelection(file) {
+            if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+                showToast('Por favor, selecciona un archivo PDF válido.', 'error');
+                return;
+            }
+
+            state.fileName = file.name.replace(/\.pdf$/i, '');
+            dom.fileNameDisplay.textContent = file.name;
+
+            // Cambiar vista a pantalla de carga
+            dom.uploadSection.classList.add('hidden');
+            dom.editorSection.classList.add('hidden');
+            dom.loadingSection.classList.remove('hidden');
+            dom.loadingTitle.textContent = 'Leyendo documento PDF...';
+            dom.loadingSubtitle.textContent = 'Esto tomará solo unos segundos';
+
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                // Guardamos una copia de los bytes originales para pdf-lib
+                state.originalPdfBytes = arrayBuffer.slice(0);
+
+                // Cargar documento con PDF.js para renderizar miniaturas
+                const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) });
+                const pdfDoc = await loadingTask.promise;
+                state.totalPages = pdfDoc.numPages;
+
+                dom.pagesGrid.innerHTML = '';
+                dom.loadingTitle.textContent = `Renderizando ${state.totalPages} páginas...`;
+
+                // Renderizar cada página secuencialmente para no saturar la memoria
+                for (let pageNum = 1; pageNum <= state.totalPages; pageNum++) {
+                    dom.loadingSubtitle.textContent = `Procesando página ${pageNum} de ${state.totalPages}`;
+                    await createPageCard(pdfDoc, pageNum);
+                }
+
+                // Inicializar SortableJS para permitir arrastrar y soltar
+                initSortable();
+                updatePageNumbers();
+
+                // Mostrar el editor
+                dom.loadingSection.classList.add('hidden');
+                dom.editorSection.classList.remove('hidden');
+                dom.editorSection.classList.add('flex');
+                dom.headerActions.classList.remove('hidden');
+
+                showToast('PDF cargado correctamente. Arrastra las páginas para ordenarlas.', 'success');
+
+            } catch (error) {
+                console.error('Error al cargar el PDF:', error);
+                showToast('Error al leer el PDF. Asegúrate de que no esté dañado o protegido con contraseña.', 'error');
+                resetApp();
+            }
+        }
+
+        /**
+         * Crea la tarjeta visual de una página renderizando su miniatura en un <canvas>
+         */
+        async function createPageCard(pdfDoc, originalPageNum) {
+            const page = await pdfDoc.getPage(originalPageNum);
+            
+            // Escala adecuada para una miniatura nítida pero ligera
+            const viewport = page.getViewport({ scale: 0.45 });
+            
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            canvas.height = viewport.height;
+            canvas.width = viewport.width;
+            canvas.className = 'w-full h-auto object-contain rounded-lg shadow-sm transition-transform duration-300 bg-white';
+
+            await page.render({
+                canvasContext: context,
+                viewport: viewport
+            }).promise;
+
+            // Crear contenedor de la tarjeta
+            const card = document.createElement('div');
+            card.className = 'page-card group relative bg-white border border-slate-200 hover:border-indigo-400 rounded-2xl p-3 flex flex-col items-center shadow-sm hover:shadow-md transition-all cursor-grab active:cursor-grabbing select-none';
+            // Guardamos el índice base-0 original y la rotación actual
+            card.dataset.originalIndex = originalPageNum - 1;
+            card.dataset.rotation = 0;
+
+            card.innerHTML = `
+                <!-- Badge con el nuevo número de orden -->
+                <div class="w-full flex items-center justify-between mb-2">
+                    <span class="new-page-badge bg-indigo-600 text-white text-xs font-bold px-2.5 py-0.5 rounded-lg shadow-sm">
+                        #${originalPageNum}
+                    </span>
+                    <span class="text-[11px] text-slate-400 font-medium">
+                        Orig. ${originalPageNum}
+                    </span>
+                </div>
+
+                <!-- Contenedor de la vista previa -->
+                <div class="canvas-wrapper w-full aspect-[1/1.4] bg-slate-100 rounded-xl overflow-hidden flex items-center justify-center p-2 mb-3 relative">
+                </div>
+
+                <!-- Controles individuales de página (Mover, Rotar, Eliminar) -->
+                <div class="w-full flex items-center justify-between pt-1 border-t border-slate-100 text-slate-500">
+                    <div class="flex items-center space-x-1">
+                        <button type="button" class="btn-move-left p-1.5 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition" title="Mover antes">
+                            <i class="fa-solid fa-chevron-left text-xs"></i>
+                        </button>
+                        <button type="button" class="btn-move-right p-1.5 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition" title="Mover después">
+                            <i class="fa-solid fa-chevron-right text-xs"></i>
+                        </button>
+                    </div>
+                    
+                    <div class="flex items-center space-x-1">
+                        <button type="button" class="btn-rotate p-1.5 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition" title="Rotar 90°">
+                            <i class="fa-solid fa-rotate-right text-xs"></i>
+                        </button>
+                        <button type="button" class="btn-delete p-1.5 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" title="Eliminar página">
+                            <i class="fa-solid fa-trash-can text-xs"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            // Insertar el canvas renderizado dentro de la tarjeta
+            card.querySelector('.canvas-wrapper').appendChild(canvas);
+
+            // Eventos de los botones internos de cada tarjeta
+            card.querySelector('.btn-move-left').addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (card.previousElementSibling) {
+                    dom.pagesGrid.insertBefore(card, card.previousElementSibling);
+                    updatePageNumbers();
+                }
+            });
+
+            card.querySelector('.btn-move-right').addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (card.nextElementSibling) {
+                    dom.pagesGrid.insertBefore(card.nextElementSibling, card);
+                    updatePageNumbers();
+                }
+            });
+
+            card.querySelector('.btn-rotate').addEventListener('click', (e) => {
+                e.stopPropagation();
+                let currentRot = parseInt(card.dataset.rotation || '0', 10);
+                currentRot = (currentRot + 90) % 360;
+                card.dataset.rotation = currentRot;
+                canvas.style.transform = `rotate(${currentRot}deg)`;
+            });
+
+            card.querySelector('.btn-delete').addEventListener('click', (e) => {
+                e.stopPropagation();
+                const remaining = dom.pagesGrid.querySelectorAll('.page-card').length;
+                if (remaining <= 1) {
+                    showToast('El documento debe tener al menos una página.', 'warning');
+                    return;
+                }
+                card.remove();
+                updatePageNumbers();
+                showToast('Página eliminada del documento.', 'info');
+            });
+
+            dom.pagesGrid.appendChild(card);
+        }
+
+        /**
+         * Inicializa la librería SortableJS para arrastrar y soltar tarjetas
+         */
+        function initSortable() {
+            if (state.sortableInstance) {
+                state.sortableInstance.destroy();
+            }
+
+            state.sortableInstance = new Sortable(dom.pagesGrid, {
+                animation: 200,
+                ghostClass: 'opacity-40',
+                chosenClass: 'ring-2',
+                dragClass: 'shadow-xl',
+                onEnd: () => {
+                    updatePageNumbers();
+                }
+            });
+        }
+
+        /**
+         * Actualiza la numeración visual (#1, #2, #3...) y el contador total tras cualquier cambio
+         */
+        function updatePageNumbers() {
+            const cards = dom.pagesGrid.querySelectorAll('.page-card');
+            dom.pageCountDisplay.textContent = cards.length;
+
+            cards.forEach((card, index) => {
+                const badge = card.querySelector('.new-page-badge');
+                badge.textContent = `#${index + 1}`;
+                
+                // Deshabilitar visualmente botones de extremo
+                const btnLeft = card.querySelector('.btn-move-left');
+                const btnRight = card.querySelector('.btn-move-right');
+                btnLeft.style.opacity = index === 0 ? '0.3' : '1';
+                btnRight.style.opacity = index === cards.length - 1 ? '0.3' : '1';
+            });
+        }
+
+        /**
+         * Genera el nuevo PDF usando pdf-lib según el orden y rotación de las tarjetas y lo descarga
+         */
+        async function generateAndDownloadPdf() {
+            const cards = Array.from(dom.pagesGrid.querySelectorAll('.page-card'));
+            if (cards.length === 0) return;
+
+            // Deshabilitar botón mientras se construye el PDF
+            const originalBtnHtml = dom.btnDownload.innerHTML;
+            dom.btnDownload.disabled = true;
+            dom.btnDownload.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>Generando...</span>`;
+
+            try {
+                const { PDFDocument, degrees } = PDFLib;
+                
+                // Cargar el documento original y crear uno nuevo vacío
+                const srcDoc = await PDFDocument.load(state.originalPdfBytes);
+                const newDoc = await PDFDocument.create();
+
+                // Obtener los índices de las páginas en el nuevo orden
+                const pageIndices = cards.map(card => parseInt(card.dataset.originalIndex, 10));
+                
+                // Copiar todas las páginas requeridas en una sola operación
+                const copiedPages = await newDoc.copyPages(srcDoc, pageIndices);
+
+                // Añadir cada página al nuevo documento aplicando su rotación correspondiente
+                copiedPages.forEach((page, idx) => {
+                    const addedRotation = parseInt(cards[idx].dataset.rotation || '0', 10);
+                    if (addedRotation !== 0) {
+                        const existingRotation = page.getRotation().angle;
+                        page.setRotation(degrees((existingRotation + addedRotation) % 360));
+                    }
+                    newDoc.addPage(page);
+                });
+
+                // Serializar el PDF resultante
+                const pdfBytes = await newDoc.save();
+                
+                // Crear enlace de descarga automático
+                const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${state.fileName}_ordenado.pdf`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+
+                showToast('¡PDF descargado con éxito!', 'success');
+
+            } catch (error) {
+                console.error('Error al generar el PDF:', error);
+                showToast('Ocurrió un error al generar el archivo PDF.', 'error');
+            } finally {
+                dom.btnDownload.disabled = false;
+                dom.btnDownload.innerHTML = originalBtnHtml;
+            }
+        }
+
+        /**
+         * Reinicia la aplicación para subir un nuevo documento
+         */
+        function resetApp() {
+            state.originalPdfBytes = null;
+            state.totalPages = 0;
+            dom.fileInput.value = '';
+            dom.pagesGrid.innerHTML = '';
+            
+            dom.editorSection.classList.add('hidden');
+            dom.editorSection.classList.remove('flex');
+            dom.loadingSection.classList.add('hidden');
+            dom.headerActions.classList.add('hidden');
+            dom.uploadSection.classList.remove('hidden');
+        }
+
+        // Eventos de botones de la barra de herramientas
+        dom.btnDownload.addEventListener('click', generateAndDownloadPdf);
+        dom.btnReset.addEventListener('click', resetApp);
+
+        // Invertir el orden actual de las tarjetas
+        dom.btnReverse.addEventListener('click', () => {
+            const cards = Array.from(dom.pagesGrid.querySelectorAll('.page-card'));
+            cards.reverse().forEach(card => dom.pagesGrid.appendChild(card));
+            updatePageNumbers();
+            showToast('Se invirtió el orden de las páginas.', 'info');
+        });
+
+        // Restaurar el orden original (según el índice original de cada tarjeta presente)
+        dom.btnRestoreOrder.addEventListener('click', () => {
+            const cards = Array.from(dom.pagesGrid.querySelectorAll('.page-card'));
+            cards.sort((a, b) => parseInt(a.dataset.originalIndex, 10) - parseInt(b.dataset.originalIndex, 10));
+            cards.forEach(card => {
+                // También reiniciamos la rotación
+                card.dataset.rotation = 0;
+                const canvas = card.querySelector('canvas');
+                if (canvas) canvas.style.transform = 'rotate(0deg)';
+                dom.pagesGrid.appendChild(card);
+            });
+            updatePageNumbers();
+            showToast('Orden y rotación originales restaurados.', 'info');
+        });
+
+        // Iniciar eventos al cargar la página
+        initUploadEvents();
+    </script>
+</body>
+</html>
